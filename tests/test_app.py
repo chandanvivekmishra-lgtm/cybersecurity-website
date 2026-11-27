@@ -117,6 +117,39 @@ def test_landing_and_scanner_pages():
     assert client.get("/dashboard").status_code == 200
 
 
+def test_dashboard_renders_metrics_and_severity_distribution(monkeypatch):
+    import app as app_module
+
+    scan = {
+        "id": 42,
+        "target": "https://authorized.example.test/app",
+        "final_url": "https://authorized.example.test/app",
+        "scanned_at": "2026-11-27T12:00:00+00:00",
+        "score": 80,
+        "severity": "low",
+        "findings": [{"severity": "high"}, {"severity": "medium"}],
+    }
+
+    class ScanStore:
+        @staticmethod
+        def fetch_recent_scans(limit):
+            assert limit == 10
+            return [scan]
+
+    monkeypatch.setattr(app_module, "get_db", lambda _location: ScanStore())
+    response = app.test_client().get("/dashboard")
+
+    assert response.status_code == 200
+    assert b"SECURITY SCORE" in response.data
+    assert b"HIGH-RISK FINDINGS" in response.data
+    assert b"TOTAL FINDINGS" in response.data
+    assert b"Severity distribution: 1 high, 1 medium, 0 low" in response.data
+    assert b"width: 50.0%" in response.data
+    assert b"id=\"dashboard-search\"" in response.data
+    assert b"id=\"dashboard-severity-filter\"" in response.data
+    assert b"View report" in response.data
+
+
 def test_information_and_policy_pages():
     client = app.test_client()
     routes = [
